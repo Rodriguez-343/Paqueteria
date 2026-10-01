@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@500;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js"></script>
 <script src="config.js"></script>
 <style>
   :root {
@@ -223,6 +224,7 @@ async function saveForm() {
   }
   state.saveError = error ? "No se pudo guardar el paquete." : null;
   state.form = null;
+  state.formFromOcr = false;
   await loadData();
 }
 async function doDelete(id) {
@@ -231,10 +233,66 @@ async function doDelete(id) {
   state.confirmDelete = null;
   await loadData();
 }
-function openNew() { state.form = emptyForm(); render(); }
-function openEdit(p) { state.form = { ...p, peso: p.peso === null || p.peso === undefined ? "" : String(p.peso), nota_pago: p.nota_pago || "", casillero: p.casillero || "" }; render(); }
-function closeForm() { state.form = null; render(); }
+function openNew() { state.form = emptyForm(); state.formFromOcr = false; render(); }
+function openEdit(p) { state.form = { ...p, peso: p.peso === null || p.peso === undefined ? "" : String(p.peso), nota_pago: p.nota_pago || "", casillero: p.casillero || "" }; state.formFromOcr = false; render(); }
+function closeForm() { state.form = null; state.formFromOcr = false; render(); }
 function setField(k, v) { state.form[k] = v; }
+
+// ---------- IMPORTAR PAQUETE DESDE IMAGEN (OCR) ----------
+function triggerImportarImagen() {
+  const input = document.getElementById("import-image-input");
+  input.value = "";
+  input.click();
+}
+async function onImagenSeleccionada(fileInput) {
+  const file = fileInput.files[0];
+  if (!file) return;
+  state.ocrLoading = true;
+  state.ocrError = null;
+  render();
+  try {
+    const { data: { text } } = await Tesseract.recognize(file, "spa");
+    const datos = parsearTextoPaquete(text);
+    state.form = { ...emptyForm(), ...datos };
+    state.formFromOcr = true;
+    state.ocrLoading = false;
+    render();
+  } catch (e) {
+    state.ocrLoading = false;
+    state.ocrError = "No se pudo leer el texto de la imagen. Intenta con una captura más nítida, o llena el formulario a mano.";
+    render();
+  }
+}
+function parsearTextoPaquete(text) {
+  const limpio = text.replace(/\r/g, "");
+  const out = {};
+
+  const mOrden = limpio.match(/\bTGU\d+\b/i);
+  if (mOrden) out.orden = mOrden[0].toUpperCase();
+
+  const mFecha = limpio.match(/Fecha[:\s]*([0-9]{4})[-\/]([0-9]{1,2})[-\/]([0-9]{1,2})/i);
+  if (mFecha) out.fecha = `${mFecha[1]}-${mFecha[2].padStart(2, "0")}-${mFecha[3].padStart(2, "0")}`;
+
+  const mCasillero = limpio.match(/\b(HN[A-Z]\d{3,6})\s*-\s*([^\n]+)/i);
+  if (mCasillero) {
+    out.casillero = mCasillero[1].toUpperCase();
+    out.cliente = mCasillero[2].trim().replace(/[^\wÁÉÍÓÚÑáéíóúñ .]+$/g, "");
+  }
+
+  const mTracking = limpio.match(/Tracking[:\s]*([0-9A-Za-z]{8,})/i);
+  if (mTracking) out.tracking = mTracking[1];
+
+  const mDesc = limpio.match(/Descripci[oó]n[:\s]*([^\n]+(?:\n[^\n:]{3,40})?)/i);
+  if (mDesc) out.descripcion = mDesc[1].replace(/\n/g, " ").trim();
+
+  const mPeso = limpio.match(/Peso[:\s]*([\d]+[.,]?\d*)/i);
+  if (mPeso) out.peso = mPeso[1].replace(",", ".");
+
+  const mProducto = limpio.match(/Producto[:\s]*COURIER\s*(A[ÉE]REO|MAR[ÍI]TIMO)/i);
+  if (mProducto) out.tipo_envio = /MAR/i.test(mProducto[1]) ? "Marítimo" : "Aéreo Estándar";
+
+  return out;
+}
 
 function getFiltered() {
   const q = state.query.trim().toLowerCase();
@@ -491,6 +549,7 @@ function renderForm() {
   const f = state.form;
   return `<div class="subcard">
     <h3 style="font-size:14px; margin-bottom:12px;">${f.id ? "Editar paquete" : "Nuevo paquete"}</h3>
+    ${state.formFromOcr ? `<div class="banner" style="background:#FCEFD8; color:var(--gold);">Datos leídos de la imagen — revisa sobre todo el <strong>tipo de envío</strong> (la tarjeta de OBox no distingue Express de Estándar) y el peso antes de guardar.</div>` : ""}
     <div class="form-grid">
       <div class="field"><label>Fecha</label><input type="date" value="${esc(f.fecha)}" onchange="setField('fecha',this.value)" /></div>
       <div class="field"><label>Cliente</label><input value="${esc(f.cliente)}" onchange="setField('cliente',this.value)" /></div>
@@ -515,8 +574,13 @@ function renderPaquetes() {
   return `<div class="card">
     <div class="card-head">
       <h3>Paquetes</h3>
-      ${!state.form ? `<button class="btn" onclick="openNew()">+ Nuevo paquete</button>` : ""}
+      <div style="display:flex; gap:8px;">
+        <input type="file" id="import-image-input" accept="image/*" style="display:none;" onchange="onImagenSeleccionada(this)" />
+        <button class="btn secondary" onclick="triggerImportarImagen()" ${state.ocrLoading ? "disabled" : ""}>${state.ocrLoading ? "Leyendo imagen..." : "📷 Importar desde imagen"}</button>
+        ${!state.form ? `<button class="btn" onclick="openNew()">+ Nuevo paquete</button>` : ""}
+      </div>
     </div>
+    ${state.ocrError ? `<div class="banner">${esc(state.ocrError)}</div>` : ""}
     ${state.form ? renderForm() : ""}
     <div class="toolbar">
       <div class="search-wrap"><input placeholder="Buscar por cliente, orden, tracking o descripción" value="${esc(state.query)}" oninput="state.query=this.value; render()" /></div>
