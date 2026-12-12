@@ -126,6 +126,8 @@
   .saldos > div { flex: 1; min-width: 200px; background: var(--navy); color: #fff; border-radius: 10px; padding: 16px 20px; }
   .saldos .stat-label { color: #BAC4DA; }
   .saldos .stat-value { font-size: 28px; }
+  .saldos > .salidas { background: var(--bad-bg); color: var(--rust); }
+  .saldos .salidas .stat-label, .saldos .salidas .stat-note { color: var(--rust); }
 
   /* ---------- Facturación ---------- */
   .fac-check-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
@@ -678,11 +680,14 @@ function renderPaquetes() {
 function renderCaja() {
   const saldos = getSaldosCaja();
   const f = state.cajaForm;
+  const salidas = { LPS: 0, USD: 0 };
+  state.caja.forEach(m => { if (m.tipo === "salida") salidas[m.moneda] = (salidas[m.moneda] || 0) + (Number(m.monto) || 0); });
   return `<div class="card">
     <h3>Caja chica</h3>
     <div class="saldos">
       <div><div class="stat-label">Saldo disponible (LPS)</div><div class="stat-value">${lps(saldos.LPS)}</div></div>
       <div><div class="stat-label">Saldo disponible (USD)</div><div class="stat-value">${money(saldos.USD)}</div></div>
+      <div class="salidas"><div class="stat-label">Dinero que ha salido</div><div class="stat-value">${lps(salidas.LPS)}</div>${salidas.USD ? `<div class="stat-note">Además ${money(salidas.USD)} en dólares</div>` : ""}</div>
     </div>
     <div class="cfg-hint">Parte de la ganancia acumulada de todos los paquetes, menos lo que ya se ha retirado</div>
     ${f ? `
