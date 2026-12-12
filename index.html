@@ -5,125 +5,207 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Control de Paquetería</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@500;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js"></script>
 <script src="config.js"></script>
 <style>
   :root {
-    --paper: #EEEBE1; --paper-alt: #E4E0D2; --ink: #26312F; --ink-soft: #5B6560;
-    --line: #C7C0AC; --rust: #B0402C; --teal: #2F6F5E; --gold: #B98A2E; --navy: #2C4A6E;
+    --bg: #EDF0F5; --surface: #FFFFFF; --ink: #14213D; --ink-soft: #586279; --line: #DCE1EA;
+    --blue: #2456D6; --express: #D0402E; --estandar: #2F74D0; --maritimo: #0F7C78;
+    --teal: #17714A; --gold: #8F5B00; --rust: #B73526; --navy: #14213D;
+    --ok-bg: #E2F3EA; --warn-bg: #FFF0D2; --bad-bg: #FCE6E3;
+    --stripe: repeating-linear-gradient(-55deg, var(--express) 0 14px, #fff 14px 22px, var(--blue) 22px 36px, #fff 36px 44px);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: 'Inter', sans-serif; color: var(--ink); background: #d8d3c2; padding: 20px; }
-  .app { max-width: 1080px; margin: 0 auto; }
+  body { margin: 0; min-height: 100vh; font-family: 'Archivo', system-ui, sans-serif; font-size: 14px; line-height: 1.45; color: var(--ink); background: var(--bg); font-variant-numeric: tabular-nums; }
+  h1, h2, h3, .stat-value, .pkg-title, .hero-value { font-stretch: 115%; letter-spacing: -.01em; }
+  :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  input, select, button { font-family: inherit; color: inherit; }
+  input:not([type=checkbox]), select { width: 100%; padding: 9px 11px; border: 1px solid #C6CDDA; border-radius: 8px; font-size: 14px; background: #fff; }
+  input:focus, select:focus { border-color: var(--blue); outline: 3px solid #2456D633; outline-offset: 0; }
+  button:disabled { opacity: .55; cursor: wait; }
 
   /* ---------- Login ---------- */
-  .login-wrap { max-width: 380px; margin: 80px auto; background: var(--paper); border: 1px solid var(--line); padding: 32px; }
-  .login-wrap h1 { font-family: 'Roboto Slab', serif; font-size: 22px; margin: 0 0 6px; }
-  .login-wrap p { font-size: 13px; color: var(--ink-soft); margin: 0 0 20px; }
-  .login-wrap input { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 3px; margin-bottom: 10px; font-family: inherit; font-size: 14px; }
-  .login-wrap button { width: 100%; padding: 10px; background: var(--ink); color: var(--paper); border: none; border-radius: 3px; font-size: 14px; cursor: pointer; font-family: inherit; }
-  .login-error { color: var(--rust); font-size: 13px; margin-top: 8px; }
+  .login-screen { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: var(--navy); }
+  .login-wrap { width: 100%; max-width: 400px; background: var(--surface); border-radius: 14px; overflow: hidden; }
+  .login-wrap::before { content: ""; display: block; height: 10px; background: var(--stripe); }
+  .login-body { padding: 34px 32px 32px; }
+  .login-wrap h1 { font-size: 28px; line-height: 1.1; font-weight: 800; margin: 0 0 8px; }
+  .login-wrap p { color: var(--ink-soft); margin: 0 0 24px; }
+  .login-wrap label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+  .login-wrap input { margin-bottom: 14px; padding: 12px; }
+  .login-wrap .btn { width: 100%; justify-content: center; padding: 12px; margin-top: 4px; font-size: 15px; }
+  .login-error { color: var(--rust); font-size: 13px; margin-top: 10px; }
 
-  /* ---------- Header + Nav ---------- */
-  .pkg-head { display: flex; justify-content: space-between; align-items: flex-end; padding: 6px 2px 18px; flex-wrap: wrap; gap: 14px; }
-  .pkg-title { font-family: 'Roboto Slab', serif; font-weight: 700; font-size: 26px; margin: 0; }
-  .pkg-sub { font-size: 13px; color: var(--ink-soft); margin-top: 4px; }
-  .icon-btn { border: 1px solid var(--line); background: transparent; border-radius: 3px; padding: 6px 10px; cursor: pointer; color: var(--ink-soft); font-size: 13px; font-family: inherit; }
-  .icon-btn:hover { border-color: var(--ink); color: var(--ink); }
+  /* ---------- Shell ---------- */
+  .app { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
+  .side { background: var(--navy); color: #fff; padding: 22px 14px; display: flex; flex-direction: column; gap: 22px; position: sticky; top: 0; height: 100vh; }
+  .pkg-title { font-weight: 800; font-size: 19px; line-height: 1.15; margin: 0; padding: 0 10px; }
+  .side::after { content: ""; position: absolute; top: 0; right: 0; width: 5px; height: 100%; background: var(--stripe); }
+  .nav { display: flex; flex-direction: column; gap: 3px; }
+  .nav button { text-align: left; background: transparent; border: 0; color: #BAC4DA; padding: 10px 12px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  .nav button:hover { background: #ffffff14; color: #fff; }
+  .nav button.active { background: #fff; color: var(--navy); font-weight: 700; }
+  .logout { margin-top: auto; background: transparent; border: 1px solid #ffffff38; color: #BAC4DA; border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 13px; }
+  .main { padding: 28px clamp(14px, 3vw, 36px) 48px; width: 100%; max-width: 1320px; }
 
-  .nav { display: flex; gap: 4px; padding: 10px 2px; margin-bottom: 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  .nav button { background: transparent; border: 1px solid transparent; padding: 8px 14px; border-radius: 3px; font-size: 13.5px; font-family: inherit; cursor: pointer; color: var(--ink-soft); font-weight: 500; }
-  .nav button.active { background: var(--ink); color: var(--paper); }
-  .nav button:hover:not(.active) { border-color: var(--line); color: var(--ink); }
-
-  .card { background: var(--paper); border: 1px solid var(--line); padding: 22px; margin-bottom: 20px; }
-  .card h3 { font-family: 'Roboto Slab', serif; font-size: 17px; margin: 0 0 16px; }
+  .card:has(.cargo-row), .card:has(.cfg-row):not(:has(table)) { max-width: 760px; }
+  .card { background: var(--surface); border-radius: 14px; padding: 22px; margin-bottom: 18px; border: 1px solid var(--line); }
+  .card h3 { font-size: 18px; font-weight: 700; margin: 0 0 16px; }
   .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 10px; flex-wrap: wrap; }
   .card-head h3 { margin: 0; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
-  /* ---------- Stats ---------- */
-  .pkg-stats { display: flex; flex-wrap: wrap; border: 1px solid var(--line); background: var(--paper); margin-bottom: 16px; }
-  .stat { flex: 1 1 160px; padding: 18px 22px; border-right: 1px solid var(--line); }
-  .stat:last-child { border-right: none; }
-  .stat-label { font-size: 11px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .04em; }
-  .stat-value { font-family: 'Roboto Slab', serif; font-size: 22px; font-weight: 700; margin-top: 3px; }
-  .pkg-tipos { display: flex; border: 1px solid var(--line); border-top: none; font-size: 12.5px; flex-wrap: wrap; margin-bottom: 20px; background: var(--paper); }
-  .tipo-chip { flex: 1; min-width: 170px; padding: 10px 22px; border-right: 1px solid var(--line); display: flex; align-items: center; gap: 7px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  /* ---------- Resumen ---------- */
+  .hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: 32px; align-items: center; background: var(--navy); color: #fff; border-radius: 14px; padding: 28px 30px; margin-bottom: 18px; }
+  .hero-label { color: #BAC4DA; font-size: 14px; }
+  .hero-value { font-size: clamp(32px, 4.5vw, 52px); font-weight: 800; line-height: 1.1; margin-top: 4px; white-space: nowrap; }
+  .progress { height: 12px; border-radius: 6px; background: #ffffff26; overflow: hidden; margin: 12px 0; }
+  .progress span { display: block; height: 100%; background: #4CD39A; }
+  .hero-split { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: #BAC4DA; font-size: 13px; }
+  .hero-split b { display: block; color: #fff; font-size: 17px; }
+
+  .pkg-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin-bottom: 18px; }
+  .stat { background: var(--surface); padding: 16px 20px; }
+  .stat-label { font-size: 13px; color: var(--ink-soft); }
+  .stat-value { font-size: 23px; font-weight: 700; margin-top: 2px; }
+  .stat-note { font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
+
+  .pkg-tipos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+  .tipo-chip { background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 10px; padding: 12px 16px; }
+  .tipo-chip strong { display: block; font-size: 15px; }
+  .tipo-chip div { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: var(--ink-soft); font-size: 13px; margin-top: 4px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; flex-shrink: 0; }
 
   /* ---------- Buttons ---------- */
-  .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 500; padding: 9px 16px; border-radius: 3px; border: 1px solid var(--ink); background: var(--ink); color: var(--paper); cursor: pointer; font-family: inherit; }
-  .btn.secondary { background: transparent; color: var(--ink); }
-  .btn:hover { opacity: .85; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; padding: 9px 16px; border-radius: 8px; border: 1px solid var(--blue); background: var(--blue); color: #fff; cursor: pointer; }
+  .btn:hover { filter: brightness(.92); }
+  .btn.secondary { background: #fff; color: var(--ink); border-color: #C6CDDA; }
+  .btn.secondary:hover { border-color: var(--ink); }
+  .icon-btn { border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 6px 10px; cursor: pointer; color: var(--ink); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+  .icon-btn:hover { border-color: var(--ink); }
+  .icon-btn.danger:hover { border-color: var(--rust); color: var(--rust); background: var(--bad-bg); }
 
   /* ---------- Toolbar / table ---------- */
-  .toolbar { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
-  .search-wrap { flex: 1; min-width: 180px; }
-  .search-wrap input { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 3px; font-size: 13.5px; font-family: inherit; background:#fff; }
-  select.tipo-filter { border: 1px solid var(--line); border-radius: 3px; padding: 9px 11px; font-size: 13.5px; font-family: inherit; background: #fff; }
+  .toolbar { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .search-wrap { flex: 1; min-width: 200px; }
+  .toolbar select.tipo-filter { width: auto; min-width: 170px; }
   .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  thead th { text-align: left; font-weight: 600; font-size: 11px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .03em; padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  tbody td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  tbody tr:nth-child(even) { background: var(--paper-alt); }
-  .mono { font-family: 'IBM Plex Mono', monospace; font-size: 12px; }
-  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  thead th { text-align: left; font-weight: 600; font-size: 12.5px; color: var(--ink-soft); padding: 9px 10px; border-bottom: 2px solid var(--line); white-space: nowrap; }
+  tbody td { padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tbody tr:hover { background: #F6F8FC; }
+  .mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; }
+  .sub { display: block; color: var(--ink-soft); font-size: 12px; margin-top: 2px; }
+  .codes { display: flex; gap: 2px 12px; flex-wrap: wrap; }
+  .strong { font-weight: 600; }
+  .num { text-align: right; white-space: nowrap; }
   .tipo-cell { white-space: nowrap; }
   .ganancia-pos { color: var(--teal); font-weight: 600; }
-  .row-actions { display: flex; gap: 4px; justify-content: flex-end; }
+  .row-actions { display: flex; gap: 5px; justify-content: flex-end; flex-wrap: wrap; }
   .empty { padding: 34px; text-align: center; color: var(--ink-soft); }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--bg); color: var(--ink-soft); }
+  .nota { display: block; color: var(--rust); font-size: 12px; margin-top: 4px; max-width: 150px; }
 
   /* ---------- Forms ---------- */
-  .subcard { background: #fff; border: 1px solid var(--line); padding: 18px; margin-bottom: 18px; }
+  .subcard { background: #F6F8FC; border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 18px; }
+  .subcard h3 { font-size: 15px; margin: 0 0 12px; }
   .form-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-  .field label { display: block; font-size: 11.5px; color: var(--ink-soft); margin-bottom: 4px; }
-  .field input, .field select { width: 100%; padding: 8px 9px; border: 1px solid var(--line); border-radius: 3px; font-size: 13.5px; font-family: inherit; background: #fff; }
+  .field label { display: block; font-size: 12.5px; font-weight: 500; color: var(--ink-soft); margin-bottom: 4px; }
   .form-actions { display: flex; gap: 8px; margin-top: 16px; justify-content: flex-end; }
-  .cfg-row { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 10px; align-items: center; margin-bottom: 8px; }
-  .cfg-row input { padding: 7px 9px; border: 1px solid var(--line); border-radius: 3px; font-family: inherit; font-size: 13px; }
+  .cfg-row { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 10px; align-items: end; padding-bottom: 10px; }
+  .cfg-row > div:first-child { align-self: center; font-weight: 600; }
   .cargo-row { display: grid; grid-template-columns: 1.3fr 1fr auto; gap: 10px; align-items: center; margin-bottom: 8px; }
-  .cfg-hint { font-size: 11.5px; color: var(--ink-soft); margin: 14px 0 8px; }
-  .banner { display: flex; align-items: center; gap: 8px; background: #F7E3DD; color: var(--rust); border: 1px solid var(--line); padding: 10px 16px; font-size: 13px; margin-bottom: 16px; }
-  .confirm-box { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+  .cfg-hint { font-size: 12.5px; color: var(--ink-soft); margin: 18px 0 8px; }
+  .banner { background: var(--bad-bg); color: var(--rust); border-radius: 8px; padding: 11px 16px; font-size: 13.5px; margin-bottom: 16px; }
+  .banner.warn { background: var(--warn-bg); color: var(--gold); }
+  .confirm-box { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: 12.5px; white-space: nowrap; }
+  .confirm-box .btn { padding: 5px 12px; font-size: 12.5px; }
+  .saldos { display: flex; gap: 14px; flex-wrap: wrap; }
+  .saldos > div { flex: 1; min-width: 200px; background: var(--navy); color: #fff; border-radius: 10px; padding: 16px 20px; }
+  .saldos .stat-label { color: #BAC4DA; }
+  .saldos .stat-value { font-size: 28px; }
 
   /* ---------- Facturación ---------- */
-  .fac-check-row { display:flex; align-items:center; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); font-size:13px; }
-  .fac-preview { background:#fff; border:1px solid var(--line); padding:18px; margin-top:14px; font-size:13px; }
-  .fac-preview table { width:100%; margin:10px 0; }
-  .invoice-print { background:#fff; border:1px solid var(--line); padding:26px; font-family:'Inter',sans-serif; color:#222; }
-  .invoice-print h2 { font-family:'Roboto Slab',serif; margin:0; }
-  .invoice-print table { width:100%; border-collapse:collapse; margin:14px 0; font-size:13px; }
-  .invoice-print th, .invoice-print td { border-bottom:1px solid #ddd; padding:6px 8px; text-align:left; }
-  .invoice-print .num { text-align:right; }
-  .pill { display:inline-block; padding:2px 9px; border-radius:2px; font-size:11px; font-weight:600; background:#DCEFE9; color:var(--teal); }
+  .fac-check-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .fac-preview { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 18px; margin-top: 14px; overflow-x: auto; }
+  .fac-preview table { margin: 0 0 12px; }
+  .invoice-print { background: #fff; border-radius: 12px; border: 1px solid var(--line); padding: 32px; max-width: 850px; color: #222; overflow-x: auto; }
+  .invoice-print h2 { margin: 0 0 6px; color: var(--navy); }
+  .invoice-print table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; }
+  .invoice-print th, .invoice-print td { border-bottom: 1px solid #ddd; padding: 7px 8px; text-align: left; }
+  .invoice-print .num { text-align: right; }
+  .inv-row { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+
+  @media (max-width: 900px) {
+    .app { display: block; }
+    .side { position: relative; height: auto; padding: 14px 14px 10px; gap: 12px; display: grid; grid-template-columns: 1fr auto; align-items: center; }
+    .side::after { top: auto; bottom: 0; width: 100%; height: 4px; }
+    .nav { grid-column: 1 / -1; grid-row: 2; flex-direction: row; overflow-x: auto; }
+    .logout { margin: 0; }
+    .nav button { flex: 1; text-align: center; padding: 9px 6px; font-size: 13px; }
+    .hero { grid-template-columns: 1fr; gap: 18px; padding: 22px; }
+  }
+  @media (max-width: 700px) {
+    .main { padding-top: 16px; }
+    .pkg-stats { grid-template-columns: 1fr 1fr; }
+    .stat { padding: 12px 14px; }
+    .stat-value { font-size: 19px; }
+    table:not(.pkg-table) th, table:not(.pkg-table) td { padding-left: 4px; padding-right: 4px; font-size: 12.5px; }
+    .card { padding: 16px; }
+    .form-grid, .pkg-tipos { grid-template-columns: 1fr; }
+    .form-grid .field { grid-column: auto !important; }
+    .cfg-row { grid-template-columns: 1fr 1fr; }
+    .cfg-row > div:first-child { grid-column: 1 / -1; }
+    .cargo-row { grid-template-columns: minmax(0,1.3fr) minmax(0,1fr) auto; }
+    .pkg-table thead { display: none; }
+    .pkg-table, .pkg-table tbody { display: block; }
+    .pkg-table tr { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 10px; }
+    .pkg-table td { display: block; border: 0; padding: 0; min-width: 0; overflow-wrap: anywhere; }
+    .pkg-table .c-cliente { grid-area: 1 / 1; }
+    .pkg-table .c-estado { grid-area: 1 / 2; text-align: right; }
+    .pkg-table .c-paquete { grid-area: 2 / 1 / 3 / -1; }
+    .pkg-table .c-envio { grid-area: 3 / 1; }
+    .pkg-table .c-total { grid-area: 3 / 2; }
+    .pkg-table .c-fecha { grid-area: 4 / 1; align-self: center; color: var(--ink-soft); }
+    .pkg-table .c-acciones { grid-area: 4 / 2; }
+    .pkg-table .c-acciones:has(.confirm-box) { grid-area: 5 / 1 / 6 / -1; }
+  }
   @media print {
+    body { background: #fff; }
+    .app { display: block; min-height: 0; }
+    .main { padding: 0; }
     body * { visibility:hidden; }
     #invoice-area, #invoice-area * { visibility:visible; }
-    #invoice-area { position:absolute; top:0; left:0; width:100%; }
-    .no-print { display:none !important; }
+    #invoice-area { position:absolute; top:0; left:0; width:100%; max-width:none; border:0; }
+    .side, .no-print { display:none !important; }
   }
-
-  @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } .stat { flex-basis: 100%; border-right: none; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
 
-<div id="login-screen" class="login-wrap">
-  <h1>Control de Paquetería</h1>
-  <p>Inicia sesión para ver tus paquetes.</p>
-  <input id="login-email" type="email" placeholder="Correo" />
-  <input id="login-password" type="password" placeholder="Contraseña" />
-  <button onclick="doLogin()">Entrar</button>
-  <div id="login-error" class="login-error"></div>
+<div id="login-screen" class="login-screen">
+  <div class="login-wrap">
+    <form class="login-body" onsubmit="event.preventDefault(); doLogin()">
+      <h1>Control de Paquetería</h1>
+      <p>Inicia sesión para ver tus paquetes.</p>
+      <label for="login-email">Correo</label>
+      <input id="login-email" type="email" autocomplete="username" />
+      <label for="login-password">Contraseña</label>
+      <input id="login-password" type="password" autocomplete="current-password" />
+      <button class="btn" type="submit">Entrar</button>
+      <div id="login-error" class="login-error" role="alert"></div>
+    </form>
+  </div>
 </div>
 
 <div id="app" class="app" style="display:none;"></div>
 
 <script>
 const RATE_TYPES = ["Aéreo Express", "Aéreo Estándar", "Marítimo"];
-const TIPO_COLOR = { "Aéreo Express": "#2F6F5E", "Aéreo Estándar": "#B98A2E", "Marítimo": "#2C4A6E" };
+const TIPO_COLOR = { "Aéreo Express": "#D0402E", "Aéreo Estándar": "#2F74D0", "Marítimo": "#0F7C78" };
 const DEFAULT_CONFIG = {
   rates: {
     "Aéreo Express": { cliente: 8.6, empresa: 5.5 },
@@ -177,7 +259,7 @@ async function doLogin() {
   if (error) { document.getElementById("login-error").textContent = "No se pudo iniciar sesión: " + error.message; return; }
   state.user = data.user;
   document.getElementById("login-screen").style.display = "none";
-  document.getElementById("app").style.display = "block";
+  document.getElementById("app").style.display = "";
   await loadData();
 }
 async function logout() { await supa.auth.signOut(); location.reload(); }
@@ -234,7 +316,7 @@ async function doDelete(id) {
   await loadData();
 }
 function openNew() { state.form = emptyForm(); state.formFromOcr = false; render(); }
-function openEdit(p) { state.form = { ...p, peso: p.peso === null || p.peso === undefined ? "" : String(p.peso), nota_pago: p.nota_pago || "", casillero: p.casillero || "" }; state.formFromOcr = false; render(); }
+function openEdit(p) { state.form = { ...p, peso: p.peso === null || p.peso === undefined ? "" : String(p.peso), nota_pago: p.nota_pago || "", casillero: p.casillero || "" }; state.formFromOcr = false; state.view = "paquetes"; render(); window.scrollTo(0, 0); }
 function closeForm() { state.form = null; state.formFromOcr = false; render(); }
 function setField(k, v) { state.form[k] = v; }
 
@@ -485,20 +567,24 @@ function renderResumen() {
   const t = getTotals();
   const facturadoLps = state.facturas.filter(f => f.estado !== "anulada").reduce((s, f) => s + Number(f.total || 0), 0);
   const cobradoLps = state.facturas.filter(f => f.estado === "pagada").reduce((s, f) => s + Number(f.total || 0), 0);
+  const pct = facturadoLps > 0 ? Math.round(cobradoLps / facturadoLps * 100) : 0;
   return `
+    <section class="hero">
+      <div><div class="hero-label">Pendiente de cobro</div><div class="hero-value">${lps(facturadoLps - cobradoLps)}</div></div>
+      <div>
+        <div class="hero-label">${pct}% de lo facturado ya está cobrado</div>
+        <div class="progress"><span style="width:${pct}%"></span></div>
+        <div class="hero-split"><div>Cobrado<b>${lps(cobradoLps)}</b></div><div style="text-align:right">Facturado<b>${lps(facturadoLps)}</b></div></div>
+      </div>
+    </section>
     <div class="pkg-stats">
       <div class="stat"><div class="stat-label">Paquetes</div><div class="stat-value">${t.count}</div></div>
-      <div class="stat"><div class="stat-label">Total facturado</div><div class="stat-value">${money(t.totalCliente)}</div></div>
+      <div class="stat"><div class="stat-label">Valor de envíos</div><div class="stat-value">${money(t.totalCliente)}</div></div>
       <div class="stat"><div class="stat-label">Ganancia</div><div class="stat-value" style="color:var(--teal)">${money(t.ganancia)}</div></div>
-      <div class="stat"><div class="stat-label">Ganancia en Lempiras</div><div class="stat-value">${lps(t.gananciaLps)}</div>${t.extraLps ? `<div style="font-size:11px;color:var(--ink-soft);margin-top:2px;">incluye ${lps(t.extraLps)} de pagos OTP</div>` : ""}</div>
-    </div>
-    <div class="pkg-stats">
-      <div class="stat"><div class="stat-label">Facturado (Lps)</div><div class="stat-value">${lps(facturadoLps)}</div></div>
-      <div class="stat"><div class="stat-label">Cobrado (Lps)</div><div class="stat-value" style="color:var(--teal)">${lps(cobradoLps)}</div></div>
-      <div class="stat"><div class="stat-label">Pendiente de cobro (Lps)</div><div class="stat-value" style="color:var(--gold)">${lps(facturadoLps - cobradoLps)}</div></div>
+      <div class="stat"><div class="stat-label">Ganancia en Lempiras</div><div class="stat-value">${lps(t.gananciaLps)}</div>${t.extraLps ? `<div class="stat-note">Incluye ${lps(t.extraLps)} de pagos OTP</div>` : ""}</div>
     </div>
     <div class="pkg-tipos">
-      ${RATE_TYPES.map(tp => `<div class="tipo-chip"><span class="dot" style="background:${TIPO_COLOR[tp]}"></span>${tp}: ${t.porTipo[tp].count} · ${money(t.porTipo[tp].ganancia)}</div>`).join("")}
+      ${RATE_TYPES.map(tp => `<div class="tipo-chip" style="--c:${TIPO_COLOR[tp]}"><strong>${tp}</strong><div><span>${t.porTipo[tp].count} ${t.porTipo[tp].count === 1 ? "paquete" : "paquetes"}</span><span>Ganancia ${money(t.porTipo[tp].ganancia)}</span></div></div>`).join("")}
     </div>
     <div class="card">
       <div class="card-head"><h3>Últimos paquetes</h3><button class="btn secondary" onclick="setView('paquetes')">Ver todos</button></div>
@@ -510,32 +596,27 @@ function renderResumen() {
 // ============ RENDER: PAQUETES ============
 function renderPaquetesTable(list) {
   return `<div class="table-wrap">
-    <table>
-      <thead><tr><th>Fecha</th><th>Cliente</th><th>Casillero</th><th>Orden</th><th>Tracking</th><th>Descripción</th><th>Tipo</th><th class="num">Peso</th><th class="num">Total</th><th class="num">Ganancia</th><th>Pago</th><th>Estado</th><th></th></tr></thead>
+    <table class="pkg-table">
+      <thead><tr><th>Fecha</th><th>Cliente</th><th>Paquete</th><th>Envío</th><th class="num">Total</th><th>Estado</th><th></th></tr></thead>
       <tbody>
         ${list.map(p => {
           const c = calc(p, state.config);
           const est = estadoPaquete(p);
           const tracking = p.tracking ? (p.tracking.length > 16 ? esc(p.tracking.slice(0, 16)) + "…" : esc(p.tracking)) : "—";
+          const pill = { "var(--teal)": "background:var(--ok-bg);color:var(--teal)", "var(--gold)": "background:var(--warn-bg);color:var(--gold)", "var(--rust)": "background:var(--bad-bg);color:var(--rust)" }[est.color] || "";
           return `<tr>
-            <td class="mono">${esc(p.fecha) || "—"}</td>
-            <td>${esc(p.cliente) || "—"}</td>
-            <td class="mono">${esc(p.casillero) || "—"}</td>
-            <td class="mono">${esc(p.orden) || "—"}</td>
-            <td class="mono" title="${esc(p.tracking)}">${tracking}</td>
-            <td>${esc(p.descripcion) || "—"}</td>
-            <td class="tipo-cell"><span class="dot" style="background:${TIPO_COLOR[p.tipo_envio]};display:inline-block;margin-right:6px;"></span>${esc(p.tipo_envio)}</td>
-            <td class="num">${c.tienePeso ? c.peso.toFixed(2) : "—"}</td>
-            <td class="num">${c.tienePeso ? money(c.totalCliente) : "—"}</td>
-            <td class="num ganancia-pos">${c.tienePeso ? money(c.ganancia) : "—"}</td>
-            <td>${p.nota_pago ? `<span style="color:var(--rust); font-size:12px;">${esc(p.nota_pago)}</span>` : ""}</td>
-            <td><span style="color:${est.color}; font-size:12px; font-weight:600;">${est.label}</span></td>
-            <td>
+            <td class="c-fecha mono">${esc(p.fecha) || "—"}</td>
+            <td class="c-cliente"><span class="strong">${esc(p.cliente) || "—"}</span><span class="sub mono">${esc(p.casillero)}</span></td>
+            <td class="c-paquete">${esc(p.descripcion) || "—"}<span class="sub mono codes">${p.orden ? `<span>${esc(p.orden)}</span>` : ""}${p.tracking ? `<span title="${esc(p.tracking)}">${tracking}</span>` : ""}</span></td>
+            <td class="c-envio tipo-cell"><span class="dot" style="background:${TIPO_COLOR[p.tipo_envio]}"></span>${esc(p.tipo_envio)}<span class="sub">${c.tienePeso ? c.peso.toFixed(2) + " lb" : "Sin peso"}</span></td>
+            <td class="c-total num"><span class="strong">${c.tienePeso ? money(c.totalCliente) : "—"}</span>${c.tienePeso ? `<span class="sub ganancia-pos">Ganas ${money(c.ganancia)}</span>` : ""}</td>
+            <td class="c-estado"><span class="pill" style="${pill}">${est.label}</span>${p.nota_pago ? `<span class="nota">${esc(p.nota_pago)}</span>` : ""}</td>
+            <td class="c-acciones">
               ${state.confirmDelete === p.id
                 ? `<div class="confirm-box">¿Eliminar? <button class="btn secondary" onclick="state.confirmDelete=null; render()">No</button><button class="btn" onclick="doDelete('${p.id}')">Sí</button></div>`
                 : `<div class="row-actions">
                     ${!p.factura_id && !p.facturado_externo && c.tienePeso ? `<button class="icon-btn" onclick='facturarUno(${JSON.stringify(p).replace(/'/g, "&#39;")})'>Facturar</button>` : ""}
-                    <button class="icon-btn" onclick='openEdit(${JSON.stringify(p).replace(/'/g, "&#39;")})'>Editar</button><button class="icon-btn" onclick="state.confirmDelete='${p.id}'; render()">Borrar</button>
+                    <button class="icon-btn" onclick='openEdit(${JSON.stringify(p).replace(/'/g, "&#39;")})'>Editar</button><button class="icon-btn danger" onclick="state.confirmDelete='${p.id}'; render()">Borrar</button>
                   </div>`}
             </td>
           </tr>`;
@@ -548,8 +629,8 @@ function renderPaquetesTable(list) {
 function renderForm() {
   const f = state.form;
   return `<div class="subcard">
-    <h3 style="font-size:14px; margin-bottom:12px;">${f.id ? "Editar paquete" : "Nuevo paquete"}</h3>
-    ${state.formFromOcr ? `<div class="banner" style="background:#FCEFD8; color:var(--gold);">Datos leídos de la imagen — revisa sobre todo el <strong>tipo de envío</strong> (la tarjeta de OBox no distingue Express de Estándar) y el peso antes de guardar.</div>` : ""}
+    <h3>${f.id ? "Editar paquete" : "Nuevo paquete"}</h3>
+    ${state.formFromOcr ? `<div class="banner warn">Datos leídos de la imagen — revisa sobre todo el <strong>tipo de envío</strong> (la tarjeta de OBox no distingue Express de Estándar) y el peso antes de guardar.</div>` : ""}
     <div class="form-grid">
       <div class="field"><label>Fecha</label><input type="date" value="${esc(f.fecha)}" onchange="setField('fecha',this.value)" /></div>
       <div class="field"><label>Cliente</label><input value="${esc(f.cliente)}" onchange="setField('cliente',this.value)" /></div>
@@ -576,14 +657,14 @@ function renderPaquetes() {
       <h3>Paquetes</h3>
       <div style="display:flex; gap:8px;">
         <input type="file" id="import-image-input" accept="image/*" style="display:none;" onchange="onImagenSeleccionada(this)" />
-        <button class="btn secondary" onclick="triggerImportarImagen()" ${state.ocrLoading ? "disabled" : ""}>${state.ocrLoading ? "Leyendo imagen..." : "📷 Importar desde imagen"}</button>
+        <button class="btn secondary" onclick="triggerImportarImagen()" ${state.ocrLoading ? "disabled" : ""}>${state.ocrLoading ? "Leyendo imagen..." : "Importar desde imagen"}</button>
         ${!state.form ? `<button class="btn" onclick="openNew()">+ Nuevo paquete</button>` : ""}
       </div>
     </div>
     ${state.ocrError ? `<div class="banner">${esc(state.ocrError)}</div>` : ""}
     ${state.form ? renderForm() : ""}
     <div class="toolbar">
-      <div class="search-wrap"><input placeholder="Buscar por cliente, orden, tracking o descripción" value="${esc(state.query)}" oninput="state.query=this.value; render()" /></div>
+      <div class="search-wrap"><input id="search" type="search" aria-label="Buscar paquetes" placeholder="Buscar por cliente, orden, tracking o descripción" value="${esc(state.query)}" oninput="state.query=this.value; render()" /></div>
       <select class="tipo-filter" onchange="state.filterTipo=this.value; render()">
         <option ${state.filterTipo === "Todos" ? "selected" : ""}>Todos</option>
         ${RATE_TYPES.map(tp => `<option ${state.filterTipo === tp ? "selected" : ""}>${tp}</option>`).join("")}
@@ -599,7 +680,7 @@ function renderCaja() {
   const f = state.cajaForm;
   return `<div class="card">
     <h3>Caja chica</h3>
-    <div style="display:flex; gap:24px; margin-bottom:4px;">
+    <div class="saldos">
       <div><div class="stat-label">Saldo disponible (LPS)</div><div class="stat-value">${lps(saldos.LPS)}</div></div>
       <div><div class="stat-label">Saldo disponible (USD)</div><div class="stat-value">${money(saldos.USD)}</div></div>
     </div>
@@ -641,7 +722,7 @@ function renderCaja() {
             <td>
               ${state.confirmDeleteCaja === m.id
                 ? `<div class="confirm-box">¿Eliminar? <button class="btn secondary" onclick="state.confirmDeleteCaja=null; render()">No</button><button class="btn" onclick="doDeleteCaja('${m.id}')">Sí</button></div>`
-                : `<div class="row-actions"><button class="icon-btn" onclick='openEditCaja(${JSON.stringify(m).replace(/'/g, "&#39;")})'>Editar</button><button class="icon-btn" onclick="state.confirmDeleteCaja='${m.id}'; render()">Borrar</button></div>`}
+                : `<div class="row-actions"><button class="icon-btn" onclick='openEditCaja(${JSON.stringify(m).replace(/'/g, "&#39;")})'>Editar</button><button class="icon-btn danger" onclick="state.confirmDeleteCaja='${m.id}'; render()">Borrar</button></div>`}
             </td>
           </tr>`).join("")}
       </tbody>
@@ -682,7 +763,7 @@ function renderFacturaBuilder() {
   const fb = state.facturaBuilder;
   const preview = fb.cliente ? calcFacturaPreview() : null;
   return `<div class="subcard">
-    <h3 style="font-size:14px; margin-bottom:12px;">Nueva factura</h3>
+    <h3>Nueva factura</h3>
     <div class="form-grid">
       <div class="field"><label>Cliente</label>
         <select onchange="setFacturaClienteSel(this.value)">
@@ -732,7 +813,7 @@ function renderFacturaVista(f) {
     <a class="btn secondary" style="text-decoration:none;" href="https://wa.me/?text=${textoWhatsapp}" target="_blank">Enviar por WhatsApp</a>
   </div>
   <div id="invoice-area" class="invoice-print">
-    <div style="display:flex; justify-content:space-between;">
+    <div class="inv-row">
       <div>
         <h2>${esc(e.nombre)}</h2>
         <div>${esc(e.direccion)}</div>
@@ -755,7 +836,7 @@ function renderFacturaVista(f) {
       <thead><tr><th>DESCRIPCIÓN DE PRODUCTO</th><th class="num">Libras</th><th class="num">Precio Unitario</th><th class="num">TOTAL</th></tr></thead>
       <tbody>${(f.items || []).map(i => `<tr><td>${esc(i.descripcion)}</td><td class="num">${Number(i.cantidad).toFixed(2)}</td><td class="num">${lps(i.precio_unitario)}</td><td class="num">${lps(i.total)}</td></tr>`).join("")}</tbody>
     </table>
-    <div style="display:flex; justify-content:space-between;">
+    <div class="inv-row">
       <div>
         <div>Para realizar los pagos envíalos a la siguiente cuenta:</div>
         ${(e.cuentas_bancarias || []).map(c => `<div>${esc(c.banco)} ${esc(c.cuenta)}</div>`).join("")}
@@ -776,7 +857,7 @@ function renderFacturaVista(f) {
 function renderEmpresaForm() {
   const e = state.empresa;
   return `<div class="subcard">
-    <h3 style="font-size:14px; margin-bottom:12px;">Datos de la empresa (aparecen en la factura)</h3>
+    <h3>Datos de la empresa (aparecen en la factura)</h3>
     <div class="form-grid">
       <div class="field"><label>Nombre</label><input value="${esc(e.nombre)}" onchange="setEmpresaField('nombre',this.value)" /></div>
       <div class="field"><label>Dirección</label><input value="${esc(e.direccion)}" onchange="setEmpresaField('direccion',this.value)" /></div>
@@ -826,14 +907,14 @@ function renderFacturas() {
       <tbody>
         ${state.facturas.map(f => `<tr>
           <td class="mono">${f.numero}</td><td class="mono">${esc(f.fecha)}</td><td>${esc(f.cliente)}</td><td class="num">${lps(f.total)}</td>
-          <td><span class="pill" style="background:${f.estado==='pagada'?'#DCEFE9':f.estado==='anulada'?'#F7E3DD':'#FCEFD8'}; color:${f.estado==='pagada'?'var(--teal)':f.estado==='anulada'?'var(--rust)':'var(--gold)'};">${esc(f.estado)}</span></td>
+          <td><span class="pill" style="background:var(${f.estado==='pagada'?'--ok-bg':f.estado==='anulada'?'--bad-bg':'--warn-bg'}); color:${f.estado==='pagada'?'var(--teal)':f.estado==='anulada'?'var(--rust)':'var(--gold)'};">${esc(f.estado)}</span></td>
           <td>
             ${state.confirmDelete === 'fact-' + f.id
               ? `<div class="confirm-box">¿Anular? <button class="btn secondary" onclick="state.confirmDelete=null; render()">No</button><button class="btn" onclick="anularFacturaPaqueteria('${f.id}')">Sí</button></div>`
               : `<div class="row-actions">
                   <button class="icon-btn" onclick="verFactura('${f.id}')">Ver / Imprimir</button>
                   ${f.estado === 'pendiente' ? `<button class="icon-btn" onclick="marcarFacturaPagada('${f.id}')">Marcar pagada</button>` : ""}
-                  ${f.estado !== 'anulada' ? `<button class="icon-btn" onclick="state.confirmDelete='fact-${f.id}'; render()">Anular</button>` : ""}
+                  ${f.estado !== 'anulada' ? `<button class="icon-btn danger" onclick="state.confirmDelete='fact-${f.id}'; render()">Anular</button>` : ""}
                 </div>`}
           </td>
         </tr>`).join("")}
@@ -848,27 +929,33 @@ function render() {
   const app = document.getElementById("app");
   const views = { resumen: renderResumen, paquetes: renderPaquetes, facturas: renderFacturas, caja: renderCaja, tarifas: renderTarifas };
   const labels = { resumen: "Resumen", paquetes: "Paquetes", facturas: "Facturas", caja: "Caja chica", tarifas: "Tarifas" };
+  // Al redibujar se conserva el cursor del buscador
+  const active = document.activeElement;
+  const cursor = active && active.id === "search" ? active.selectionStart : null;
   app.innerHTML = `
-    <div class="pkg-head">
-      <div>
-        <p class="pkg-title">Control de Paquetería</p>
-        <div class="pkg-sub">Seguimiento de envíos, tarifas y márgenes</div>
-      </div>
-      <button class="icon-btn no-print" onclick="logout()">Cerrar sesión</button>
-    </div>
-    <div class="nav no-print">
-      ${Object.keys(views).map(v => `<button class="${state.view === v ? 'active' : ''}" onclick="setView('${v}')">${labels[v]}</button>`).join("")}
-    </div>
-    ${state.saveError ? `<div class="banner">${esc(state.saveError)}</div>` : ""}
-    ${views[state.view]()}
+    <aside class="side no-print">
+      <p class="pkg-title">Control de Paquetería</p>
+      <nav class="nav">
+        ${Object.keys(views).map(v => `<button class="${state.view === v ? 'active' : ''}" onclick="setView('${v}')">${labels[v]}</button>`).join("")}
+      </nav>
+      <button class="logout" onclick="logout()">Cerrar sesión</button>
+    </aside>
+    <main class="main">
+      ${state.saveError ? `<div class="banner">${esc(state.saveError)}</div>` : ""}
+      ${views[state.view]()}
+    </main>
   `;
+  if (cursor !== null) {
+    const input = document.getElementById("search");
+    if (input) { input.focus(); input.setSelectionRange(cursor, cursor); }
+  }
 }
 
 supa.auth.getSession().then(({ data }) => {
   if (data.session) {
     state.user = data.session.user;
     document.getElementById("login-screen").style.display = "none";
-    document.getElementById("app").style.display = "block";
+    document.getElementById("app").style.display = "";
     loadData();
   }
 });
