@@ -123,6 +123,14 @@
   .banner.warn { background: var(--warn-bg); color: var(--gold); }
   .confirm-box { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: 12.5px; white-space: nowrap; }
   .confirm-box .btn { padding: 5px 12px; font-size: 12.5px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .chip { border: 1px solid #C6CDDA; background: #fff; border-radius: 20px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
+  .chip.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .chip b { margin-left: 4px; }
+  .estado-sel { min-width: 170px; }
+  td a { color: var(--blue); }
+  .c-rastreo { min-width: 220px; max-width: 320px; }
+  details summary { cursor: pointer; color: var(--blue); }
   .saldos { display: flex; gap: 14px; flex-wrap: wrap; }
   .saldos > div { flex: 1; min-width: 200px; background: var(--navy); color: #fff; border-radius: 10px; padding: 16px 20px; }
   .saldos .stat-label { color: #BAC4DA; }
@@ -173,6 +181,7 @@
     .pkg-table .c-total { grid-area: 3 / 2; }
     .pkg-table .c-fecha { grid-area: 4 / 1; align-self: center; color: var(--ink-soft); }
     .pkg-table .c-acciones { grid-area: 4 / 2; }
+    .pkg-table .c-rastreo { grid-area: 5 / 1 / 6 / -1; }
     .pkg-table .c-acciones:has(.confirm-box) { grid-area: 5 / 1 / 6 / -1; }
   }
   @media print {
@@ -208,6 +217,8 @@
 
 <script>
 const RATE_TYPES = ["Aéreo Express", "Aéreo Estándar", "Marítimo"];
+const ESTADOS_ENVIO = ["Recibido en Miami", "En tránsito", "En Honduras", "Listo para entregar", "Entregado"];
+const ESTADO_COLOR = { "Recibido en Miami": "#2F74D0", "En tránsito": "#8F5B00", "En Honduras": "#0F7C78", "Listo para entregar": "#6B3FA0", "Entregado": "#17714A" };
 const TIPO_COLOR = { "Aéreo Express": "#D0402E", "Aéreo Estándar": "#2F74D0", "Marítimo": "#0F7C78" };
 const DEFAULT_CONFIG = {
   rates: {
@@ -224,7 +235,7 @@ const supa = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_A
 let state = {
   user: null, view: "resumen", config: null, packages: [], caja: [], empresa: null, facturas: [],
   query: "", filterTipo: "Todos", form: null, cajaForm: null, facturaBuilder: null, facturaVista: null,
-  showEmpresaForm: false, notaPreview: null, notaLoading: false, notaError: null, confirmDelete: null, confirmDeleteCaja: null, saveError: null,
+  filtroEstado: "Pendientes", showEmpresaForm: false, notaPreview: null, notaLoading: false, notaError: null, confirmDelete: null, confirmDeleteCaja: null, saveError: null,
 };
 
 // Desde esta fecha, la ganancia de un paquete solo cuenta (en resumen y caja chica) cuando ya tiene su nota de débito.
@@ -234,6 +245,7 @@ function pendienteDeNota(p) {
   const sinNota = p.costo_total_lps === null || p.costo_total_lps === undefined || p.costo_total_lps === "";
   return sinNota && !!p.fecha && p.fecha >= FECHA_EXIGE_NOTA;
 }
+function hoyISO() { return new Date().toISOString().slice(0, 10); }
 function money(n) { return "$" + (Number(n) || 0).toFixed(2); }
 function lps(n) { return "L " + (Number(n) || 0).toFixed(2); }
 function esc(s) { return (s ?? "").toString().replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
@@ -320,7 +332,7 @@ async function saveForm() {
   } else {
     const rate = state.config.rates[f.tipo_envio] || { cliente: 0, empresa: 0 };
     const cargoFijo = state.config.cargos.reduce((s, c) => s + (Number(c.monto) || 0), 0);
-    ({ error } = await supa.from("paquetes").insert({ ...clean, user_id: state.user.id, tarifa_cliente: rate.cliente, tarifa_empresa: rate.empresa, cargo_fijo: cargoFijo, tasa_cambio: state.config.tasaCambio }));
+    ({ error } = await supa.from("paquetes").insert({ ...clean, user_id: state.user.id, tarifa_cliente: rate.cliente, tarifa_empresa: rate.empresa, cargo_fijo: cargoFijo, tasa_cambio: state.config.tasaCambio, estado_envio: ESTADOS_ENVIO[0], fecha_estado: hoyISO(), historial_estados: [{ estado: ESTADOS_ENVIO[0], fecha: hoyISO() }] }));
   }
   state.saveError = error ? "No se pudo guardar el paquete." : null;
   state.form = null;
@@ -516,6 +528,113 @@ async function quitarCostos(id) {
   state.saveError = error ? "No se pudieron quitar los costos." : null;
   state.confirmDelete = null;
   await loadData();
+}
+
+// ---------- SEGUIMIENTO DE PAQUETES ----------
+async function cambiarEstadoEnvio(id, estado) {
+  const p = state.packages.find(x => x.id === id); if (!p || !estado) return;
+  const historial = [...(p.historial_estados || []), { estado, fecha: hoyISO() }];
+  const { error } = await supa.from("paquetes").update({ estado_envio: estado, fecha_estado: hoyISO(), historial_estados: historial }).eq("id", id);
+  state.saveError = error ? "No se pudo cambiar el estado." : null;
+  await loadData();
+}
+async function marcarSinEstadoEntregados() {
+  const ids = state.packages.filter(p => !p.estado_envio).map(p => p.id);
+  if (!ids.length) return;
+  const { error } = await supa.from("paquetes").update({ estado_envio: "Entregado", fecha_estado: hoyISO() }).in("id", ids);
+  state.saveError = error ? "No se pudo actualizar." : null;
+  await loadData();
+}
+const RASTREO_TXT = { NotFound: "Sin datos todavía", InfoReceived: "Información recibida", InTransit: "En tránsito", Expired: "Sin movimiento", AvailableForPickup: "Listo para recoger", OutForDelivery: "En reparto", DeliveryFailure: "Entrega fallida", Delivered: "Entregado", Exception: "Con problema" };
+const RASTREO_COLOR = { Delivered: "var(--teal)", OutForDelivery: "var(--blue)", AvailableForPickup: "var(--blue)", InTransit: "var(--gold)", Exception: "var(--rust)", DeliveryFailure: "var(--rust)" };
+async function actualizarRastreo() {
+  const lista = state.packages.filter(p => p.tracking && p.estado_envio !== "Entregado" && p.rastreo_estado !== "Delivered");
+  if (!lista.length) { state.rastreoMsg = "No hay guías pendientes para consultar."; render(); return; }
+  state.rastreoLoading = true; state.rastreoMsg = null; render();
+  const { data, error } = await supa.functions.invoke("rastreo", { body: { numbers: lista.map(p => p.tracking) } });
+  if (error || !data || data.error) {
+    state.rastreoLoading = false;
+    state.rastreoMsg = "No se pudo consultar el rastreo. Revisa que la clave de 17TRACK esté guardada en Supabase e inténtalo de nuevo.";
+    render(); return;
+  }
+  const porNumero = {}; (data.resultados || []).forEach(r => porNumero[r.number] = r);
+  let ok = 0;
+  for (const p of lista) {
+    const r = porNumero[p.tracking]; if (!r) continue;
+    const { error: e2 } = await supa.from("paquetes").update({ rastreo_estado: r.estado, rastreo_ultimo: r.ultimo, rastreo_eventos: r.eventos, rastreo_carrier: r.carrier, rastreo_actualizado: new Date().toISOString() }).eq("id", p.id);
+    if (!e2) ok++;
+  }
+  const rech = Object.keys(data.rechazadas || {}).length;
+  state.rastreoMsg = `Se actualizaron ${ok} ${ok === 1 ? "guía" : "guías"}${rech ? `; ${rech} no se pudo${rech === 1 ? "" : "ieron"} rastrear` : ""}.`;
+  state.rastreoLoading = false;
+  await loadData();
+}
+function renderRastreoCelda(p) {
+  if (!p.tracking) return `<span class="sub">Sin guía</span>`;
+  if (!p.rastreo_estado) return `<span class="sub">Sin consultar</span>`;
+  const u = p.rastreo_ultimo, ev = p.rastreo_eventos || [];
+  const hace = p.rastreo_actualizado ? Math.floor((Date.now() - new Date(p.rastreo_actualizado).getTime()) / 3600000) : null;
+  return `<span class="pill" style="background:#fff;border:1px solid ${RASTREO_COLOR[p.rastreo_estado] || "var(--line)"};color:${RASTREO_COLOR[p.rastreo_estado] || "var(--ink-soft)"}">${RASTREO_TXT[p.rastreo_estado] || esc(p.rastreo_estado)}</span>
+    ${p.rastreo_carrier ? `<span class="sub">${esc(p.rastreo_carrier)}</span>` : ""}
+    ${u ? `<span class="sub" style="color:var(--ink)">${esc(u.descripcion)}${u.lugar ? " · " + esc(u.lugar) : ""}<br><span class="mono">${esc((u.fecha || "").slice(0, 16).replace("T", " "))}</span></span>` : ""}
+    ${ev.length > 1 ? `<details class="sub"><summary>Ver historial (${ev.length})</summary>${ev.map(e => `<div style="margin-top:6px">${esc(e.descripcion)}${e.lugar ? " · " + esc(e.lugar) : ""}<br><span class="mono">${esc((e.fecha || "").slice(0, 16).replace("T", " "))}</span></div>`).join("")}</details>` : ""}
+    ${hace !== null ? `<span class="sub">Consultado ${hace < 1 ? "hace menos de 1 h" : "hace " + hace + " h"}</span>` : ""}`;
+}
+function diasDesde(f) { return f ? Math.max(0, Math.floor((Date.now() - new Date(f + "T12:00:00").getTime()) / 86400000)) : 0; }
+function renderSeguimiento() {
+  const conEstado = state.packages.filter(p => p.estado_envio);
+  const sinEstado = state.packages.filter(p => !p.estado_envio);
+  const cuenta = e => conEstado.filter(p => p.estado_envio === e).length;
+  const pendientes = conEstado.filter(p => p.estado_envio !== "Entregado");
+  const f = state.filtroEstado;
+  const lista = (f === "Pendientes" ? pendientes : f === "Todos" ? conEstado : conEstado.filter(p => p.estado_envio === f))
+    .slice().sort((a, b) => (a.fecha_estado || "").localeCompare(b.fecha_estado || ""));
+  const chip = (valor, etiqueta, n) => `<button class="chip ${f === valor ? "on" : ""}" onclick="state.filtroEstado='${valor}'; render()">${etiqueta} <b>${n}</b></button>`;
+  return `
+    <div class="pkg-stats">
+      ${ESTADOS_ENVIO.slice(0, 4).map(e => `<div class="stat" style="border-top:4px solid ${ESTADO_COLOR[e]}"><div class="stat-label">${e}</div><div class="stat-value">${cuenta(e)}</div></div>`).join("")}
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Seguimiento de paquetes</h3>
+        <button class="btn" onclick="actualizarRastreo()" ${state.rastreoLoading ? "disabled" : ""}>${state.rastreoLoading ? "Consultando..." : "Actualizar rastreo"}</button></div>
+      ${state.rastreoMsg ? `<div class="banner ${state.rastreoMsg.startsWith("Se actualizaron") || state.rastreoMsg.startsWith("No hay") ? "warn" : ""}" role="status">${esc(state.rastreoMsg)}</div>` : ""}
+      <div class="chips">
+        ${chip("Pendientes", "Pendientes", pendientes.length)}
+        ${ESTADOS_ENVIO.map(e => chip(e, e, cuenta(e))).join("")}
+        ${chip("Todos", "Todos", conEstado.length)}
+      </div>
+      <div class="cfg-hint" style="margin-top:0">El rastreo viene de la paquetería. El estado (En Honduras, Entregado…) lo sigues cambiando tú, porque la guía solo cubre el tramo de Estados Unidos.</div>
+      <div class="table-wrap"><table class="pkg-table">
+        <thead><tr><th>Cliente</th><th>Paquete</th><th>Guía</th><th>Mi estado</th><th>Tiempo en este estado</th><th>Rastreo</th></tr></thead>
+        <tbody>
+          ${lista.map(p => {
+            const d = diasDesde(p.fecha_estado);
+            const alerta = p.estado_envio !== "Entregado" && d >= 7;
+            const hist = (p.historial_estados || []).map(h => `${h.estado} (${h.fecha})`).join(" → ");
+            return `<tr>
+              <td class="c-cliente"><span class="strong">${esc(p.cliente) || "—"}</span><span class="sub mono">${esc(p.casillero)}</span></td>
+              <td class="c-paquete">${esc(p.descripcion) || "—"}<span class="sub mono">${esc(p.orden)}</span></td>
+              <td class="c-envio mono">${p.tracking ? `<a href="https://www.google.com/search?q=${encodeURIComponent(p.tracking)}" target="_blank" rel="noopener" title="Buscar esta guía">${esc(p.tracking)}</a>` : "—"}</td>
+              <td class="c-estado"><select class="estado-sel" style="border-left:5px solid ${ESTADO_COLOR[p.estado_envio] || "#999"}" aria-label="Estado de ${esc(p.cliente)}" onchange="cambiarEstadoEnvio('${p.id}', this.value)">
+                ${ESTADOS_ENVIO.map(e => `<option ${p.estado_envio === e ? "selected" : ""}>${e}</option>`).join("")}</select></td>
+              <td class="c-fecha" title="${esc(hist)}"><span style="${alerta ? "color:var(--rust);font-weight:600" : ""}">${d === 0 ? "Hoy" : d + (d === 1 ? " día" : " días")}</span><span class="sub">desde ${esc(p.fecha_estado) || "—"}</span></td>
+              <td class="c-rastreo">${renderRastreoCelda(p)}</td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table></div>
+      ${lista.length === 0 ? `<div class="empty">No hay paquetes en este estado.</div>` : ""}
+    </div>
+    ${sinEstado.length ? `<div class="card">
+      <h3>Paquetes sin estado</h3>
+      <div class="cfg-hint" style="margin-top:0">${sinEstado.length} ${sinEstado.length === 1 ? "paquete registrado antes" : "paquetes registrados antes"} de este apartado. Elige el estado de cada uno, o márcalos todos como entregados si ya llegaron.</div>
+      <button class="btn secondary" onclick="marcarSinEstadoEntregados()">Marcar los ${sinEstado.length} como entregados</button>
+      <div class="table-wrap" style="margin-top:12px"><table class="pkg-table"><tbody>
+        ${sinEstado.slice(0, 15).map(p => `<tr><td class="c-cliente"><span class="strong">${esc(p.cliente) || "—"}</span><span class="sub mono">${esc(p.orden)}</span></td><td class="c-fecha mono">${esc(p.fecha)}</td>
+          <td class="c-estado"><select class="estado-sel" aria-label="Estado de ${esc(p.cliente)}" onchange="cambiarEstadoEnvio('${p.id}', this.value)"><option value="">Elegir estado</option>${ESTADOS_ENVIO.map(e => `<option>${e}</option>`).join("")}</select></td></tr>`).join("")}
+      </tbody></table></div>
+      ${sinEstado.length > 15 ? `<div class="cfg-hint">Y ${sinEstado.length - 15} más.</div>` : ""}
+    </div>` : ""}`;
 }
 
 // ---------- CAJA CHICA ----------
@@ -1123,8 +1242,8 @@ function renderFacturas() {
 // ============ RENDER PRINCIPAL ============
 function render() {
   const app = document.getElementById("app");
-  const views = { resumen: renderResumen, paquetes: renderPaquetes, facturas: renderFacturas, costos: renderCostos, caja: renderCaja, tarifas: renderTarifas };
-  const labels = { resumen: "Resumen", paquetes: "Paquetes", facturas: "Facturas", costos: "Costos y ganancia", caja: "Caja chica", tarifas: "Tarifas" };
+  const views = { resumen: renderResumen, paquetes: renderPaquetes, facturas: renderFacturas, seguimiento: renderSeguimiento, costos: renderCostos, caja: renderCaja, tarifas: renderTarifas };
+  const labels = { resumen: "Resumen", paquetes: "Paquetes", facturas: "Facturas", seguimiento: "Seguimiento", costos: "Costos y ganancia", caja: "Caja chica", tarifas: "Tarifas" };
   // Al redibujar se conserva el cursor del buscador
   const active = document.activeElement;
   const cursor = active && active.id === "search" ? active.selectionStart : null;
