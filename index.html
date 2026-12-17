@@ -495,7 +495,12 @@ async function guardarNota() {
   let fallo = false;
   for (const o of n.ordenes) {
     const total = o.flete + o.seguro + o.manejo;
+    const pk = state.packages.find(x => x.id === o.paquete_id);
+    const tasa = pk && pk.tasa_cambio ? Number(pk.tasa_cambio) : state.config.tasaCambio;
+    // Al cliente se le cobra lo mismo que cobra el proveedor por seguro y manejo (guardado en dólares)
+    const cargoCliente = Number(((o.seguro + o.manejo) / tasa).toFixed(4));
     const { error } = await supa.from("paquetes").update({
+      cargo_fijo: cargoCliente,
       costo_flete_lps: o.flete, costo_seguro_lps: o.seguro, costo_manejo_lps: o.manejo, costo_total_lps: total,
       nota_debito: n.nota || null, fecha_nota_debito: n.fecha,
     }).eq("id", o.paquete_id);
@@ -611,8 +616,10 @@ function calcFacturaPreview() {
   });
   const cargoFijoUsd = state.config.cargos.reduce((s, c) => s + (Number(c.monto) || 0), 0);
   if (seleccionados.length > 0) {
-    const cargoLps = cargoFijoUsd * state.config.tasaCambio;
-    items.push({ descripcion: "Seguro y manejo", cantidad: seleccionados.length, precio_unitario: cargoLps, total: cargoLps * seleccionados.length });
+    // Con nota de débito, el seguro y manejo son los reales; si no, los de las tarifas
+    const totalCargos = seleccionados.reduce((s, p) =>
+      s + (p.costo_total_lps != null ? (Number(p.costo_seguro_lps) || 0) + (Number(p.costo_manejo_lps) || 0) : cargoFijoUsd * state.config.tasaCambio), 0);
+    items.push({ descripcion: "Seguro y manejo", cantidad: seleccionados.length, precio_unitario: totalCargos / seleccionados.length, total: totalCargos });
   }
   const subtotal = items.reduce((s, i) => s + i.total, 0);
   const totalImpuesto = subtotal * (Number(fb.impuestoPct) || 0) / 100;
@@ -798,6 +805,8 @@ function renderNotaPreview() {
         <div class="field"><label>Manejo (L)</label><input type="number" step="0.01" value="${o.manejo.toFixed(2)}" onchange="setNotaOrden(${i},'manejo',this.value)" /></div>
       </div>`).join("")}
     <div>Total de la nota: <strong>${lps(n.total === null ? sumaFilas : n.total)}</strong></div>
+    <div class="cfg-hint" style="margin:8px 0 0">Al cliente se le cobrará el mismo seguro y manejo de la nota: ${lps(n.ordenes.reduce((a, o) => a + o.seguro + o.manejo, 0))}.</div>
+    ${n.ordenes.some(o => { const pk = state.packages.find(x => x.id === o.paquete_id); return pk && pk.factura_id; }) ? `<div class="banner warn" style="margin-top:10px;">Algún paquete ya tiene factura. Esa factura no cambia; solo cambian los números internos.</div>` : ""}
     ${cuadra ? "" : `<div class="banner warn" style="margin-top:10px;">Los montos suman ${lps(sumaFilas)} y la nota dice ${lps(n.total)}. Revisa los valores.</div>`}
     <div class="form-actions">
       <button class="btn secondary" onclick="cancelarNota()">Cancelar</button>
