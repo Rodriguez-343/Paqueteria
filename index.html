@@ -250,7 +250,22 @@ function money(n) { return "$" + (Number(n) || 0).toFixed(2); }
 function lps(n) { return "L " + (Number(n) || 0).toFixed(2); }
 function esc(s) { return (s ?? "").toString().replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
 
-function calc(pkg, config) {
+// Descuento de la factura que le toca a cada paquete (repartido según el valor de cada paquete en esa factura)
+let _descCache = { pk: null, fa: null, cf: null, map: {} };
+function descuentosPorPaquete() {
+  if (_descCache.pk === state.packages && _descCache.fa === state.facturas && _descCache.cf === state.config) return _descCache.map;
+  const map = {}, grupos = {};
+  state.packages.forEach(p => { if (p.factura_id) (grupos[p.factura_id] = grupos[p.factura_id] || []).push(p); });
+  state.facturas.forEach(f => {
+    const d = Number(f.descuento) || 0, g = grupos[f.id];
+    if (!d || f.estado === "anulada" || !g) return;
+    const valores = g.map(p => calc(p, state.config, true).cobradoLps), suma = valores.reduce((a, b) => a + b, 0);
+    g.forEach((p, i) => { map[p.id] = suma > 0 ? d * valores[i] / suma : d / g.length; });
+  });
+  _descCache = { pk: state.packages, fa: state.facturas, cf: state.config, map };
+  return map;
+}
+function calc(pkg, config, sinDescuento) {
   const rateGlobal = config.rates[pkg.tipo_envio] || { cliente: 0, empresa: 0 };
   const rate = {
     cliente: pkg.tarifa_cliente !== null && pkg.tarifa_cliente !== undefined ? Number(pkg.tarifa_cliente) : rateGlobal.cliente,
@@ -267,13 +282,15 @@ function calc(pkg, config) {
   const tieneCostoReal = pkg.costo_total_lps !== null && pkg.costo_total_lps !== undefined && pkg.costo_total_lps !== "";
   if (tieneCostoReal) {
     const costoLps = Number(pkg.costo_total_lps) || 0;
-    const cobradoLps = totalCliente * tasa;
+    const descuentoLps = sinDescuento ? 0 : (descuentosPorPaquete()[pkg.id] || 0);
+    const cobradoLps = totalCliente * tasa - descuentoLps;
     const gananciaLps = cobradoLps - costoLps;
-    return { tienePeso, peso, flete, cargoFijo, totalCliente, costoEmpresa: costoLps / tasa, ganancia: gananciaLps / tasa, gananciaLps, tieneCostoReal, costoLps, cobradoLps };
+    return { tienePeso, peso, flete, cargoFijo, totalCliente, costoEmpresa: costoLps / tasa, ganancia: gananciaLps / tasa, gananciaLps, tieneCostoReal, costoLps, cobradoLps, descuentoLps };
   }
   const costoEmpresa = costoFlete + cargoFijo;
-  const ganancia = totalCliente - costoEmpresa;
-  return { tienePeso, peso, flete, cargoFijo, totalCliente, costoEmpresa, ganancia, gananciaLps: ganancia * tasa, tieneCostoReal, costoLps: costoEmpresa * tasa, cobradoLps: totalCliente * tasa };
+  const descuentoLps = sinDescuento ? 0 : (descuentosPorPaquete()[pkg.id] || 0);
+  const ganancia = totalCliente - costoEmpresa - descuentoLps / tasa;
+  return { tienePeso, peso, flete, cargoFijo, totalCliente, costoEmpresa, ganancia, gananciaLps: ganancia * tasa, tieneCostoReal, costoLps: costoEmpresa * tasa, cobradoLps: totalCliente * tasa - descuentoLps, descuentoLps };
 }
 
 function emptyForm() {
