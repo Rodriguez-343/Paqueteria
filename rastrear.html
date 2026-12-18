@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Rastrea tu paquete</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#EDF0F5; --surface:#fff; --ink:#14213D; --soft:#586279; --line:#DCE1EA; --blue:#2456D6; --teal:#17714A; --gold:#8F5B00; --rust:#B73526; --navy:#14213D;
+    --stripe: repeating-linear-gradient(-55deg,#D0402E 0 14px,#fff 14px 22px,#2456D6 22px 36px,#fff 36px 44px); }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; font-family:'Archivo',system-ui,sans-serif; font-size:15px; line-height:1.45; color:var(--ink); background:var(--bg); }
+  :focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
+  header { background:var(--navy); color:#fff; padding:36px 16px 56px; position:relative; }
+  header::after { content:""; position:absolute; left:0; right:0; bottom:0; height:8px; background:var(--stripe); }
+  .wrap { max-width:720px; margin:0 auto; }
+  h1 { font-stretch:115%; font-weight:800; font-size:clamp(26px,5vw,38px); line-height:1.1; margin:0 0 8px; letter-spacing:-.01em; }
+  header p { margin:0 0 22px; color:#BAC4DA; }
+  form { display:flex; gap:8px; flex-wrap:wrap; }
+  input { flex:1; min-width:200px; padding:14px; font:inherit; border:0; border-radius:10px; }
+  button { padding:14px 22px; font:inherit; font-weight:700; border:0; border-radius:10px; background:var(--blue); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:wait; }
+  main { max-width:720px; margin:-28px auto 40px; padding:0 16px; position:relative; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:22px; margin-bottom:16px; }
+  .msg { color:var(--rust); }
+  .desc { font-size:18px; font-weight:700; margin:0 0 2px; }
+  .guia { color:var(--soft); font-family:ui-monospace,Menlo,monospace; font-size:13px; word-break:break-all; }
+  .steps { list-style:none; margin:22px 0 4px; padding:0; }
+  .steps li { position:relative; padding:0 0 20px 34px; color:var(--soft); }
+  .steps li:last-child { padding-bottom:0; }
+  .steps li::before { content:""; position:absolute; left:0; top:3px; width:16px; height:16px; border-radius:50%; background:#fff; border:2px solid #C6CDDA; }
+  .steps li::after { content:""; position:absolute; left:7px; top:22px; bottom:2px; width:2px; background:#C6CDDA; }
+  .steps li:last-child::after { display:none; }
+  .steps li.hecho { color:var(--ink); }
+  .steps li.hecho::before { background:var(--teal); border-color:var(--teal); }
+  .steps li.hecho::after { background:var(--teal); }
+  .steps li.actual { color:var(--ink); font-weight:700; }
+  .steps li.actual::before { background:var(--blue); border-color:var(--blue); box-shadow:0 0 0 4px #2456D633; }
+  .steps small { display:block; font-weight:400; color:var(--soft); }
+  h2 { font-size:16px; margin:0 0 12px; font-stretch:110%; }
+  .ev { padding:10px 0; border-top:1px solid var(--line); }
+  .ev:first-of-type { border-top:0; }
+  .ev small { display:block; color:var(--soft); }
+  .nota { font-size:13px; color:var(--soft); margin:0; }
+  footer { text-align:center; color:var(--soft); font-size:13px; padding:0 16px 32px; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Rastrea tu paquete</h1>
+  <p>Escribe el número de guía que te dimos.</p>
+  <form id="f">
+    <input id="guia" aria-label="Número de guía" placeholder="Número de guía" autocomplete="off" autocapitalize="characters" required />
+    <button id="btn" type="submit">Buscar</button>
+  </form>
+</div></header>
+<main><div id="out" aria-live="polite"></div></main>
+<footer>La información de la paquetería se actualiza cada pocas horas.</footer>
+<script src="config.js"></script>
+<script>
+const ETAPAS = ["Recibido en Miami", "En tránsito", "En Honduras", "Listo para entregar", "Entregado"];
+const RASTREO_TXT = { NotFound: "Sin movimientos todavía", InfoReceived: "Información recibida", InTransit: "En tránsito", Expired: "Sin movimiento reciente", AvailableForPickup: "Listo para recoger", OutForDelivery: "En reparto", DeliveryFailure: "Entrega fallida", Delivered: "Entregado", Exception: "Con un problema" };
+const out = document.getElementById("out"), btn = document.getElementById("btn"), inp = document.getElementById("guia");
+const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fecha = f => { if (!f) return ""; const d = new Date(f); return isNaN(d) ? String(f).slice(0, 10) : d.toLocaleString("es-HN", { dateStyle: "medium", timeStyle: String(f).length > 10 ? "short" : undefined }); };
+
+async function buscar(guia) {
+  btn.disabled = true; btn.textContent = "Buscando…"; out.innerHTML = "";
+  try {
+    const r = await fetch(`${window.SUPABASE_URL}/functions/v1/rastreo-publico`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: window.SUPABASE_ANON_KEY, Authorization: "Bearer " + window.SUPABASE_ANON_KEY },
+      body: JSON.stringify({ guia }),
+    });
+    const d = await r.json();
+    if (!r.ok) { out.innerHTML = `<div class="card msg" role="alert">${esc(d.error || "No se pudo consultar. Intenta de nuevo.")}</div>`; return; }
+    pintar(d);
+  } catch (e) {
+    out.innerHTML = `<div class="card msg" role="alert">No se pudo conectar. Revisa tu internet e intenta de nuevo.</div>`;
+  } finally { btn.disabled = false; btn.textContent = "Buscar"; }
+}
+
+function pintar(d) {
+  const idx = ETAPAS.indexOf(d.estado_envio);
+  const fechas = {}; (d.historial || []).forEach(h => fechas[h.estado] = h.fecha);
+  const pasos = ETAPAS.map((e, i) => `<li class="${i < idx ? "hecho" : i === idx ? "actual" : ""}">${e}${fechas[e] ? `<small>${esc(fecha(fechas[e]))}</small>` : ""}</li>`).join("");
+  const r = d.rastreo;
+  const eventos = r && r.eventos && r.eventos.length ? r.eventos.map(e => `<div class="ev">${esc(e.descripcion)}${e.lugar ? " · " + esc(e.lugar) : ""}<small>${esc(fecha(e.fecha))}</small></div>`).join("") : "";
+  out.innerHTML = `
+    <div class="card">
+      <p class="desc">${esc(d.descripcion) || "Tu paquete"}</p>
+      <div class="guia">${esc(d.guia)}</div>
+      <ol class="steps">${pasos}</ol>
+    </div>
+    ${r ? `<div class="card"><h2>Movimientos de la paquetería${r.carrier ? " (" + esc(r.carrier) + ")" : ""}</h2>
+      <p style="margin:0 0 8px"><strong>${esc(RASTREO_TXT[r.estado] || r.estado)}</strong></p>
+      ${eventos || `<p class="nota">Todavía no hay movimientos registrados para esta guía.</p>`}
+      ${r.actualizado ? `<p class="nota" style="margin-top:12px">Actualizado ${esc(fecha(r.actualizado))}</p>` : ""}</div>` : ""}`;
+}
+
+document.getElementById("f").addEventListener("submit", e => {
+  e.preventDefault();
+  const g = inp.value.trim(); if (!g) return;
+  history.replaceState(null, "", "?guia=" + encodeURIComponent(g));
+  buscar(g);
+});
+const q = new URLSearchParams(location.search).get("guia");
+if (q) { inp.value = q; buscar(q); }
+</script>
+</body>
+</html>
